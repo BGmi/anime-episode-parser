@@ -2,7 +2,12 @@ from typing import List, Tuple, Optional
 
 import pytest
 
-from anime_episode_parser import parse_episode
+from anime_episode_parser import (
+    EpisodeInfo,
+    is_batch_title,
+    parse_episode,
+    parse_episode_info,
+)
 
 _episode_cases: List[Tuple[str, Tuple[Optional[int], Optional[int]]]] = [
     (
@@ -44,15 +49,15 @@ _episode_cases: List[Tuple[str, Tuple[Optional[int], Optional[int]]]] = [
     ),
     (
         "[Legend of the Galactic Heroes 银河英雄传说][全110话+外传+剧场版][MKV][外挂繁中]",
-        (None, None),
+        (1, 110),
     ),
     (
         "不知道什么片 全二十话",
-        (None, None),
+        (1, 20),
     ),
     (
         "不知道什么片 全20话",
-        (None, None),
+        (1, 20),
     ),
     (
         "[银色子弹字幕组][名侦探柯南][第1005集 36格的完美犯罪（后篇）][繁日双语MP4][1080P]",
@@ -162,6 +167,114 @@ _episode_cases: List[Tuple[str, Tuple[Optional[int], Optional[int]]]] = [
         "I.Became.a.Legend.after.My.10.Year.Long.Last.Stand.1x02.Title.1080p.mkv",
         (2, 1),
     ),
+    # Batch formats (Mikan / BangumiMoe / DMHY real-world titles)
+    (
+        "[NEST] 愚者之夜 / Fool Night [01-12Fin][1080p][简繁日内封]",
+        (1, 12),
+    ),
+    (
+        "[SubGroup] 愚者之夜 S01E01~12 [1080p][WEB-DL]",
+        (1, 12),
+    ),
+    (
+        "[SubGroup] 愚者之夜 S01E01-E12 [1080p][NF WEB-DL]",
+        (1, 12),
+    ),
+    (
+        "[SubGroup] 愚者之夜 [01-12 END][1080p][HEVC-10bit]",
+        (1, 12),
+    ),
+    (
+        "[SubGroup] Fool Night EP01-12 [1080p][x265][AAC2.0]",
+        (1, 12),
+    ),
+    (
+        "[SubGroup] Fool Night 1-12完 [1080p]",
+        (1, 12),
+    ),
+    (
+        "[SubGroup] 愚者之夜 全12话 [1080p][简繁日]",
+        (1, 12),
+    ),
+    (
+        "[SubGroup] 愚者之夜 全12集 [1080p][简繁日]",
+        (1, 12),
+    ),
+    (
+        "[SubGroup] 愚者之夜 第01-12话 [1080p]",
+        (1, 12),
+    ),
+    (
+        "[7³ACG] 躲在超市后门抽烟的两人/Super no Ura de Yani Suu Futari S01 | 01-12 [简繁字幕] WEBRip 1080p AV1 AAC 2.0",
+        (1, 12),
+    ),
+    # Star-separated episode
+    (
+        "六四位元字幕组★躲在超市后门抽烟的两人 Super no Ura de Yani Suu Futari★07(abema先行版)★1920x1080★AVC AAC MP4★繁体中文",
+        (7, 1),
+    ),
+    # Single episode filenames inside batch torrents
+    (
+        "[NEST] Fool Night - 01 [1080p][HEVC-10bit][AAC2.0][A1B2C3D4].mkv",
+        (1, 1),
+    ),
+    (
+        "[NEST] Fool Night - 01v2 [1080p][x265][10bit].mkv",
+        (1, 1),
+    ),
+    (
+        "[NEST] Fool Night [03][1080p][12345678].mkv",
+        (3, 1),
+    ),
+    (
+        "【字幕组】愚者之夜【04】[1080P].mp4",
+        (4, 1),
+    ),
+    (
+        "Fool.Night.S01E05.1080p.NF.WEB-DL.DDP5.1.H.264-GROUP.mkv",
+        (5, 1),
+    ),
+    (
+        "Fool Night EP06 [1920x1080][x264][10bit].mkv",
+        (6, 1),
+    ),
+    (
+        "愚者之夜 第07话 [1080p].mkv",
+        (7, 1),
+    ),
+    (
+        "[SubGroup] Fool Night - 08.mkv",
+        (8, 1),
+    ),
+    (
+        "[SubGroup] Fool Night - 09v2.mkv",
+        (9, 1),
+    ),
+    (
+        "Fool_Night_01_1080p.mkv",
+        (1, 1),
+    ),
+    (
+        "01.mkv",
+        (1, 1),
+    ),
+    (
+        "[SubGroup] Anime - 1080p [A1B2C3D4].mkv",
+        (None, None),
+    ),
+    # Anti-false-positive noise cases
+    (
+        "弱弱老师.Yowayowa.Sensei.S01..1080p.UNCENSORED.ADN.WEB-DL [2026]",
+        (None, None),
+    ),
+    (
+        "[SubGroup] Anime Title (2024-2025) [1080p][x265][10bit][AAC2.0][A1B2C3D4]",
+        (None, None),
+    ),
+    (
+        "[SubGroup] Anime Title [2024] [1920x1080] [x264] [5.1] [12345678]",
+        (None, None),
+    ),
 ]
 
 
@@ -173,3 +286,49 @@ def test_episode_parse(
     assert (
         parse_episode(title) == episode
     ), f"\ntitle: {title!r}\nepisode: {episode}\nparsed episode: {parse_episode(title)}"
+
+
+_episode_info_cases: List[Tuple[str, EpisodeInfo]] = [
+    (
+        "[NEST] 愚者之夜 / Fool Night [01-12Fin][1080p][简繁日内封]",
+        EpisodeInfo(start=1, count=12, is_batch=True),
+    ),
+    (
+        "[SubGroup] 愚者之夜 S01E01~12 [1080p]",
+        EpisodeInfo(start=1, count=12, is_batch=True),
+    ),
+    (
+        "[SubGroup] 愚者之夜 [S01][1080p][WEB-DL]",
+        EpisodeInfo(start=None, count=None, is_batch=True),
+    ),
+    (
+        "弱弱老师.Yowayowa.Sensei.S01..1080p.UNCENSORED.ADN.WEB-DL [2026]",
+        EpisodeInfo(start=None, count=None, is_batch=True),
+    ),
+    (
+        "[SubGroup] Fool Night Complete [1080p][HEVC-10bit]",
+        EpisodeInfo(start=None, count=None, is_batch=True),
+    ),
+    (
+        "[SubGroup] 愚者之夜 全集 [1080p]",
+        EpisodeInfo(start=None, count=None, is_batch=True),
+    ),
+    (
+        "[SubGroup] Fool Night S01 PV [1080p]",
+        EpisodeInfo(start=None, count=None, is_batch=False),
+    ),
+    (
+        "[SubGroup] Anime Title (2024-2025) [1080p][x265][10bit][AAC2.0][A1B2C3D4]",
+        EpisodeInfo(start=None, count=None, is_batch=False),
+    ),
+    (
+        "[NEST] Fool Night - 01 [1080p].mkv",
+        EpisodeInfo(start=1, count=1, is_batch=False),
+    ),
+]
+
+
+@pytest.mark.parametrize(("title", "expected"), _episode_info_cases)
+def test_parse_episode_info(title: str, expected: EpisodeInfo) -> None:
+    assert parse_episode_info(title) == expected
+    assert is_batch_title(title) is expected.is_batch
